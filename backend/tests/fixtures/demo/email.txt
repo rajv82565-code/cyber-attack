@@ -1,0 +1,8 @@
+Message-ID: <E1>
+From: it-helpdesk-alias
+To: account_a
+Date: 2026-03-02T09:00:00+00:00
+Subject: Urgent: your account will be suspended
+
+Your mailbox password expires today. Verify your account immediately at
+http://example.invalid/verify or access will be suspended.

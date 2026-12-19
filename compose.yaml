@@ -1,0 +1,85 @@
+name: sentinelmesh
+
+x-backend-env: &backend-env
+  APP_ENV: ${APP_ENV:-development}
+  DATABASE_URL: ${DATABASE_URL}
+  PRIVATE_UPLOAD_DIR: /var/lib/sentinelmesh/uploads
+  MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-5242880}
+  CORRELATION_WINDOW_MINUTES: ${CORRELATION_WINDOW_MINUTES:-15}
+  MODEL_ENABLED: ${MODEL_ENABLED:-false}
+  OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+  OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+  MODEL_TIMEOUT_SECONDS: ${MODEL_TIMEOUT_SECONDS:-45}
+  MAX_JOB_ATTEMPTS: ${MAX_JOB_ATTEMPTS:-3}
+  JOB_LEASE_SECONDS: ${JOB_LEASE_SECONDS:-120}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  WATCH_ROOT: /var/lib/sentinelmesh/inbox
+  CONNECTOR_POLL_SECONDS: ${CONNECTOR_POLL_SECONDS:-15}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sentinelmesh}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-sentinelmesh}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sentinelmesh}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    # No published port: the database stays private to the Compose network.
+
+  api:
+    build: ./backend
+    command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+    environment:
+      <<: *backend-env
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-["http://localhost:3000"]}
+      SEED_DEMO_USERS: ${SEED_DEMO_USERS:-true}
+      EVALUATION_DATASET: /srv/evaluation/datasets/synthetic_v1.json
+    volumes:
+      - uploads:/var/lib/sentinelmesh/uploads
+      - ./inbox:/var/lib/sentinelmesh/inbox
+      - ./evaluation/datasets:/srv/evaluation/datasets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build: ./backend
+    command: uv run python -m app.worker
+    environment: *backend-env
+    volumes:
+      - uploads:/var/lib/sentinelmesh/uploads
+      - ./inbox:/var/lib/sentinelmesh/inbox:ro  # the worker only reads the inbox
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        API_INTERNAL_URL: ${API_INTERNAL_URL:-http://api:8000}
+    environment:
+      API_INTERNAL_URL: ${API_INTERNAL_URL:-http://api:8000}
+      NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-/api/v1}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - api
+
+  ollama:
+    image: ollama/ollama
+    profiles: ["model"]
+    volumes:
+      - ollama:/root/.ollama
+
+volumes:
+  pgdata:
+  uploads:
+  ollama:

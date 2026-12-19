@@ -1,0 +1,4 @@
+event_id,occurred_at,account_id,outcome,device_id,session_id,gateway
+E2,2026-03-02T09:05:00+00:00,account_b,success,device_b,session_77,campus_gw
+E9,2026-03-02 09:06:00,account_c,success,device_c,,campus_gw
+E10,2026-03-02T09:06:30+05:30,,failure,device_d,,campus_gw
